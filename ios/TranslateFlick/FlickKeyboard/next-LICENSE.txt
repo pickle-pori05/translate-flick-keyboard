@@ -1,0 +1,3 @@
+next_*.txt は orgtre/google-books-ngram-frequency (https://github.com/orgtre/google-books-ngram-frequency) から作りました。
+Creative Commons Attribution 3.0 Unported License (https://creativecommons.org/licenses/by/3.0/)
+Data source: Google Books Ngram Viewer.
