@@ -12,7 +12,7 @@ import UIKit
 // 絵文字：一覧、最近使ったもの、読みからの候補（emoji.json が必要）
 // 打つ言語と訳す言語：アプリの設定画面で選ぶ（9つの言語。一覧は Languages.swift）
 //   日本語：フリック ／ 韓国語：ハングルのキーボード ／ ほか：英語の並びのキーボード（中国語はピンイン、ヒンディー語はローマ字）
-// FlickKeyboard に必要なもの：Converter.swift、Languages.swift、Hangul.swift、Pinyin.swift、Predict.swift、dict.txt、conn.txt、pinyin.txt、next_en/fr/it/es.txt、emoji.json
+// FlickKeyboard に必要なもの：Converter.swift、Languages.swift、UIText.swift、Hangul.swift、Pinyin.swift、Predict.swift、dict.txt、conn.txt、pinyin.txt、next_en/fr/it/es.txt、emoji.json
 // アプリと設定を共有するため、両方のターゲットに App Groups（group.com.picklepori.translateflick）が必要
 //
 // APIキーは、同じ FlickKeyboard の中の Secrets.swift に書く。このファイルには書かない。
@@ -48,6 +48,31 @@ enum TranslateError: Error {
 // MARK: - 翻訳
 
 struct Translator {
+    /// 回数の上限（429）になったら、しばらくは打っている途中の訳を頼まない（回数を無駄にしないため）
+    nonisolated(unsafe) static var limitedUntil = Date.distantPast
+    static var limited: Bool { Date() < limitedUntil }
+    nonisolated(unsafe) static var daily = false   // 1日の上限になったか
+    static var dailyLimited: Bool { daily && limited }
+
+    /// 次に回数が戻る時（アメリカ太平洋時間の0時）
+    static func nextReset() -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let today = calendar.startOfDay(for: Date())
+        return calendar.date(byAdding: .day, value: 1, to: today) ?? Date().addingTimeInterval(3600)
+    }
+
+    /// Geminiのエラーの数字を、わかる言葉にする
+    static func message(_ code: Int) -> String {
+        switch code {
+        case 429: return UIText.key(.limitMinute)
+        case 500, 503: return UIText.key(.busy)
+        case 400, 401, 403: return UIText.key(.badKey).replacingOccurrences(of: "{code}", with: "\(code)")
+        case 404: return UIText.key(.noModel)
+        default: return UIText.key(.otherError).replacingOccurrences(of: "{code}", with: "\(code)")
+        }
+    }
+
     private struct Answer: Decodable {
         struct Candidate: Decodable { let content: Content? }
         struct Content: Decodable { let parts: [Part]? }
@@ -110,8 +135,19 @@ struct Translator {
         request.setValue(geminiKey, forHTTPHeaderField: "x-goog-api-key")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        var (data, response) = try await URLSession.shared.data(for: request)
+        var status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 500 || status == 503 {   // Google側が混んでいる時は、1秒待って1回だけやり直す
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            (data, response) = try await URLSession.shared.data(for: request)
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        }
+        if status == 429 {
+            // 1日の上限（PerDay）か、1分の上限か。1日の上限は、アメリカ太平洋時間の0時（フランスの朝9時ごろ）に戻る
+            let daily = String(data: data, encoding: .utf8)?.contains("PerDay") ?? false
+            Translator.daily = daily
+            Translator.limitedUntil = daily ? Translator.nextReset() : Date().addingTimeInterval(60)
+        }
         guard status == 200 else { throw TranslateError.server(status) }
 
         let answer = try JSONDecoder().decode(Answer.self, from: data)
@@ -389,6 +425,8 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
     private var keys: [Key] = []
     private let preview = UILabel()           // お知らせや、単語の意味を出す
     private let words = UIScrollView()       // 英語を単語ごとに並べる（長押しで意味）
+    private let modeButton = UIButton(type: .system)   // 右上：翻訳モードのオン・オフ
+    private var translateOn = Settings.translateOn
     private var lineText = ""
     private let bubble = UIView()            // 単語の意味の吹き出し
     private let bubbleIcon = UIImageView(image: UIImage(systemName: "speaker.wave.2.fill"))
@@ -423,6 +461,10 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         // アプリで言語を変えたかもしれないので、開くたびに読み直す
+        if translateOn != Settings.translateOn {   // 別のアプリで切り替えていたら合わせる
+            translateOn = Settings.translateOn
+            updateModeButton()
+        }
         let chosenOutput = Settings.output, chosenInput = Settings.input
         guard chosenOutput.id != output.id || chosenInput.id != inputLanguage.id else { return }
         let inputChanged = chosenInput.id != inputLanguage.id
@@ -471,6 +513,9 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         preview.isUserInteractionEnabled = true
         preview.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(previewTapped)))
         board.addSubview(preview)
+        modeButton.addAction(UIAction { [weak self] _ in self?.toggleMode() }, for: .touchUpInside)
+        board.addSubview(modeButton)
+        updateModeButton()
         words.showsHorizontalScrollIndicator = false
         let tap = UITapGestureRecognizer(target: self, action: #selector(previewTapped))
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(wordHeld(_:)))
@@ -571,6 +616,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         }
         board.bringSubviewToFront(bubble)
         updateFace()
+        updateModeButton()   // 翻訳オフなら、翻訳キーを薄くする
         view.setNeedsLayout()
     }
 
@@ -622,18 +668,18 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         letters(rows[0], row: 0)
         letters(rows[1], row: 1)
         if symbolPage == 0 {
-            add(.shift, col: 0, row: 2, title: "大文字", symbol: "shift", width: 1.35)
+            add(.shift, col: 0, row: 2, title: UIText.key(.shift), symbol: "shift", width: 1.35)
         } else {
             add(.symbols2, col: 0, row: 2, title: symbolPage == 1 ? "#+=" : "123", width: 1.35)
         }
         letters(rows[2], row: 2, from: 1)
         if symbolPage != 0 { out.filter { $0.row == 2 && $0.col > 0 }.forEach { $0.width = 1.35 } }
-        add(.delete, col: 99, row: 2, title: "削除", symbol: "delete.left", width: 1.35)
+        add(.delete, col: 99, row: 2, title: UIText.key(.delete), symbol: "delete.left", width: 1.35)
         add(.symbols, col: 0, row: 3, title: symbolPage == 0 ? "123" : "ABC", width: 1.25)
         if symbolPage == 0 && japanese {
             add(.home, col: 1, row: 3, title: "あいう", width: 1.25, size: 14)   // 日本語のフリックに戻る
         } else {
-            add(.emoji, col: 1, row: 3, title: "絵文字", symbol: "face.smiling", width: 1.25)
+            add(.emoji, col: 1, row: 3, title: UIText.key(.emoji), symbol: "face.smiling", width: 1.25)
         }
         // 英語と、自分の言語の文字を切り替えるキー（日本語：A/あ、韓国語：A/한、中国語：A/中）。ほかの言語にはいらない
         if japanese || nativeFirst {
@@ -683,7 +729,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
                 text.append(NSAttributedString(string: native, attributes: [.font: UIFont.systemFont(ofSize: 15, weight: roman ? .bold : .regular),
                                                                            .foregroundColor: roman ? UIColor.label : UIColor.secondaryLabel]))
                 key.label.attributedText = text
-                key.accessibilityLabel = roman ? "いまは\(native)。押すと英語" : "いまは英語。押すと\(native)"
+                key.accessibilityLabel = UIText.key(roman ? .nowNative : .nowLatin).replacingOccurrences(of: "{native}", with: native)
             case .space:
                 key.title = roman && inputLanguage.keyboard == .flick && !comp.isEmpty ? "変換" : spaceName   // 中国語は、iPhoneと同じく空格のまま
                 key.label.text = key.title
@@ -720,7 +766,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         // ホームボタンのあるiPhoneでは、キーボードを切り替える地球儀キーを自分で出す
         if let emoji = keys.first(where: { if case .emoji = $0.kind { return true }; return false }) {
             emoji.icon.image = UIImage(systemName: needsInputModeSwitchKey ? "globe" : "face.smiling")
-            emoji.accessibilityLabel = needsInputModeSwitchKey ? "次のキーボード" : "絵文字"
+            emoji.accessibilityLabel = UIText.key(needsInputModeSwitchKey ? .nextKeyboard : .emoji)
         }
     }
 
@@ -744,7 +790,8 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         emojiPanel?.frame = CGRect(x: 0, y: top, width: width, height: rowHeight * 4 + vgap * 3)
         bars.frame = CGRect(x: 14, y: 12, width: 21, height: 16)
         let left: CGFloat = bars.isHidden ? 12 : 44
-        preview.frame = CGRect(x: left, y: 1, width: width - left - 12, height: 38)
+        modeButton.frame = CGRect(x: width - 40, y: 1, width: 36, height: 38)
+        preview.frame = CGRect(x: left, y: 1, width: width - left - 44, height: 38)
         if words.frame != preview.frame {
             words.frame = preview.frame
             showWords(lineText, color: wordColor, force: true)
@@ -890,7 +937,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         AudioServicesPlaySystemSound(1104)
         haptic.impactOccurred()
         guard hasFullAccess else {
-            note("設定で「フルアクセスを許可」をオンにしてください")
+            note(UIText.key(.fullAccess))
             return
         }
         let sentence = lineText
@@ -908,10 +955,10 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
                 if bubbleID == id && lineText == sentence { explain(found, at: index) }
             } catch TranslateError.server(let code) {
                 hideBubble()
-                note("意味を調べられませんでした（Geminiのエラー \(code)）")
+                if code == 429 && Translator.dailyLimited { showLimit() } else { note(Translator.message(code)) }
             } catch {
                 hideBubble()
-                note("意味を調べられませんでした（答えの形が違いました）")
+                note(UIText.key(.meaningFailed))
             }
         }
     }
@@ -997,7 +1044,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         liveTask?.cancel()
         noteText = ""
         let text = pending
-        guard isSource(text) else {
+        guard translateOn, isSource(text) else {   // 翻訳オフの時は、訳を出さない（Geminiにも送らない）
             shown = ""
             refresh()
             return
@@ -1008,10 +1055,10 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
             return
         }
         refresh(old: true)
-        guard hasFullAccess, text.count > 1 else { return }
+        guard hasFullAccess, text.count > 1, !Translator.limited else { return }
         let language = output
         liveTask = Task {
-            try? await Task.sleep(nanoseconds: 350_000_000)
+            try? await Task.sleep(nanoseconds: 800_000_000)   // 打つのを0.8秒止めたら訳す（短いと、回数がすぐ増える）
             guard !Task.isCancelled else { return }
             guard let tones = try? await translator.translate(text, from: inputLanguage, to: language) else { return }
             caches[language.id, default: [:]][text] = tones
@@ -1020,6 +1067,123 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
                 refresh()
             }
         }
+    }
+
+    // MARK: 翻訳モードのオン・オフ
+
+    private func toggleMode() {
+        translateOn.toggle()
+        Settings.translateOn = translateOn
+        AudioServicesPlaySystemSound(1104)
+        haptic.impactOccurred()
+        updateModeButton()
+        changed()
+        note(UIText.key(translateOn ? .translateOn : .translateOff))
+    }
+
+    /// オンは青い翻訳の印、オフは薄い灰色に斜めの線
+    private func updateModeButton() {
+        let config = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+        modeButton.setImage(UIImage(systemName: translateOn ? "translate" : "character.bubble", withConfiguration: config), for: .normal)
+        modeButton.tintColor = translateOn ? blue : .tertiaryLabel
+        modeButton.accessibilityLabel = UIText.key(translateOn ? .translateOn : .translateOff)
+        keys.first { if case .translate = $0.kind { return true }; return false }?.alpha = translateOn ? 1 : 0.45
+    }
+
+    // MARK: 1日の上限のお知らせ
+
+    private var limitView: UIView?
+
+    /// 1日の上限になった時の、お知らせ。キーの上に重ねて出す
+    private func showLimit() {
+        limitView?.removeFromSuperview()
+        let panel = UIView(frame: board.bounds.insetBy(dx: 10, dy: 8))
+        panel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        panel.backgroundColor = .systemBackground
+        panel.layer.cornerRadius = 14
+        panel.layer.shadowColor = UIColor.black.cgColor
+        panel.layer.shadowOpacity = 0.25
+        panel.layer.shadowRadius = 6
+        panel.layer.shadowOffset = CGSize(width: 0, height: 2)
+
+        // 文字は、設定画面で選んだ言語にする
+        let ui = UIText.current
+        let t = UIText.texts(ui)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: ui)
+        formatter.timeStyle = .short
+        let time = formatter.string(from: Translator.limitedUntil)
+        let icon = UIImageView(image: UIImage(systemName: "hourglass"))
+        icon.tintColor = blue
+        icon.contentMode = .scaleAspectFit
+        let title = UILabel()
+        title.text = t.limitTitle
+        title.font = .systemFont(ofSize: 17, weight: .semibold)
+        title.textAlignment = .center
+        title.adjustsFontSizeToFitWidth = true
+        let body = UILabel()
+        body.text = t.limitBody.replacingOccurrences(of: "{time}", with: time)
+        body.font = .systemFont(ofSize: 14)
+        body.textColor = .secondaryLabel
+        body.textAlignment = .center
+        body.numberOfLines = 2
+        body.adjustsFontSizeToFitWidth = true
+
+        var buy = UIButton.Configuration.filled()
+        buy.title = t.limitBuy
+        buy.baseBackgroundColor = blue
+        buy.cornerStyle = .large
+        let buyButton = UIButton(configuration: buy, primaryAction: UIAction { [weak self] _ in
+            self?.openApp("translateflick://upgrade")
+        })
+        var later = UIButton.Configuration.plain()
+        later.title = t.later
+        let laterButton = UIButton(configuration: later, primaryAction: UIAction { [weak self] _ in self?.hideLimit() })
+
+        let stack = UIStackView(arrangedSubviews: [icon, title, body, buyButton, laterButton])
+        stack.axis = .vertical
+        stack.spacing = 8
+        stack.alignment = .fill
+        stack.setCustomSpacing(14, after: body)
+        stack.setCustomSpacing(2, after: buyButton)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(stack)
+        NSLayoutConstraint.activate([
+            icon.heightAnchor.constraint(equalToConstant: 30),
+            buyButton.heightAnchor.constraint(equalToConstant: 44),
+            stack.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -24),
+        ])
+        if UIText.rtl(ui) { panel.semanticContentAttribute = .forceRightToLeft }   // アラビア語は右から
+        board.addSubview(panel)
+        limitView = panel
+        haptic.impactOccurred()
+    }
+
+    private func hideLimit() {
+        limitView?.removeFromSuperview()
+        limitView = nil
+    }
+
+    /// TranslateFlick のアプリを開く。キーボードからは直接開けないので、画面の持ち主（アプリ）に頼む。
+    /// 開けない時は、アプリを開くように書く
+    private func openApp(_ address: String) {
+        guard let url = URL(string: address) else { return }
+        var responder: UIResponder? = self
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
+        while let r = responder {
+            if r.responds(to: selector), r !== self, let imp = r.method(for: selector) {
+                // 3つの値（URL、設定、終わった時の処理＝なし）を、正しい形で渡す
+                typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                unsafeBitCast(imp, to: Open.self)(r, selector, url as NSURL, NSDictionary(), nil)
+                hideLimit()
+                return
+            }
+            responder = r.next
+        }
+        hideLimit()
+        note(UIText.texts(UIText.current).openApp)
     }
 
     // MARK: 漢字の候補
@@ -1041,7 +1205,8 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         guard var list = conversions(reading) else {
             let label = UILabel(frame: CGRect(x: 8, y: 0, width: 320, height: 38))
             let chinese = inputLanguage.keyboard == .pinyin
-            label.text = loadingDictionary || (chinese && pinyin == nil) ? (chinese ? "正在加载词库" : "辞書を読み込み中") : "辞書がありません（dict.txt と conn.txt を確認）"
+            label.text = loadingDictionary || (chinese && pinyin == nil) ? UIText.key(.loadingDictionary)
+                : UIText.key(.noDictionary) + (chinese ? " (pinyin.txt)" : " (dict.txt, conn.txt)")
             label.font = .systemFont(ofSize: 14)
             label.textColor = .secondaryLabel
             candidates.addSubview(label)
@@ -1627,7 +1792,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
 
     private func openEmoji() {
         guard let data = EmojiData.shared else {
-            note("絵文字のファイルがありません（emoji.json を確認）")
+            note(UIText.key(.noEmoji) + " (emoji.json)")
             return
         }
         fixN()
@@ -1666,12 +1831,12 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         }
         // 下の段：戻る、最近、グループ、削除
         emojiBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        emojiBar.addArrangedSubview(barButton(english ? "ABC" : "あいう", label: "キーボードに戻る") { [weak self] in self?.closeEmoji() })
-        emojiBar.addArrangedSubview(barButton(nil, symbol: "clock", label: "最近使った絵文字") { [weak self] in self?.showGroup(-1) })
+        emojiBar.addArrangedSubview(barButton(english ? "ABC" : "あいう", label: UIText.key(.backToKeys)) { [weak self] in self?.closeEmoji() })
+        emojiBar.addArrangedSubview(barButton(nil, symbol: "clock", label: UIText.key(.recentEmoji)) { [weak self] in self?.showGroup(-1) })
         for (i, group) in data.groups.enumerated() {
-            emojiBar.addArrangedSubview(barButton(group.first ?? "", label: "グループ\(i + 1)") { [weak self] in self?.showGroup(i) })
+            emojiBar.addArrangedSubview(barButton(group.first ?? "", label: UIText.key(.emojiGroup).replacingOccurrences(of: "{n}", with: "\(i + 1)")) { [weak self] in self?.showGroup(i) })
         }
-        emojiBar.addArrangedSubview(barButton(nil, symbol: "delete.left", label: "削除") { [weak self] in self?.deleteOne() })
+        emojiBar.addArrangedSubview(barButton(nil, symbol: "delete.left", label: UIText.key(.delete)) { [weak self] in self?.deleteOne() })
         keys.forEach { $0.isHidden = true }
         emojiPanel?.isHidden = false
         board.bringSubviewToFront(bubble)
@@ -1847,6 +2012,10 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
     private func act(_ flick: Flick, tone: Flick = .tap) {
         guard !busy else { return }
         cycle = nil
+        if !translateOn && flick != .left {   // 左（元に戻す）だけは、オフでも使える
+            note(UIText.key(.offNote))
+            return
+        }
         switch flick {
         case .right: speak(tone)
         case .left: restore()
@@ -1858,7 +2027,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         fixN()
         hangul.reset()
         guard hasFullAccess else {
-            note("設定で「フルアクセスを許可」をオンにしてください")
+            note(UIText.key(.fullAccess))
             return
         }
         let current = before
@@ -1881,7 +2050,11 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
             source = source.trimmingCharacters(in: .whitespaces)
         }
         guard isSource(source) else {
-            note("訳す文がありません")
+            note(UIText.key(.nothingToTranslate))
+            return
+        }
+        if Translator.dailyLimited && cache[source] == nil {   // 1日の上限の間は、頼まずにお知らせを出す（訳したことのある文は使える）
+            showLimit()
             return
         }
         stopSpeaking()
@@ -1890,7 +2063,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         Task {
             defer {
                 busy = false
-                keys.first { if case .translate = $0.kind { return true }; return false }?.alpha = 1
+                keys.first { if case .translate = $0.kind { return true }; return false }?.alpha = translateOn ? 1 : 0.45
             }
             do {
                 let tones: Tones
@@ -1902,7 +2075,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
                 }
                 // 待っている間に文が変わっていたら、消さずにやめる
                 guard before == current else {
-                    note("文が変わったので止めました。もう一度押してください")
+                    note(UIText.key(.textChanged))
                     return
                 }
                 var en = tones[flick]
@@ -1920,9 +2093,9 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
                 }
                 changed()
             } catch TranslateError.server(let code) {
-                note("Geminiのエラー（\(code)）。キーと回数の上限を確認してください")
+                if code == 429 && Translator.dailyLimited { showLimit() } else { note(Translator.message(code)) }
             } catch {
-                note("翻訳できませんでした。通信を確認して、もう一度押してください")
+                note(UIText.key(.noConnection))
             }
         }
     }
@@ -1969,7 +2142,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
             comp = ""
             changed()
         } else {
-            note("戻せる文がありません")
+            note(UIText.key(.nothingToUndo))
         }
     }
 
@@ -1977,11 +2150,15 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
     private func speak(_ tone: Flick = .tap) {
         let waiting = pending
         guard isSource(waiting) else {
-            note("読み上げる文がありません")
+            note(UIText.key(.nothingToSpeak))
             return
         }
         guard let tones = cache[waiting] else {
-            note("訳ができるまで、少し待ってください")
+            if Translator.dailyLimited {   // 1日の上限で、訳がまだない時
+                showLimit()
+                return
+            }
+            note(UIText.key(.waitTranslation))
             return
         }
         let text = tones[tone]

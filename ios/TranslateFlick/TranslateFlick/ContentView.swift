@@ -1,28 +1,31 @@
 import SwiftUI
 
-// アプリの画面：打つ言語と訳す言語を選ぶ設定と、使い方の説明（画面の文字は英語）
+// アプリの画面：打つ言語と訳す言語を選ぶ設定と、使い方の説明
+// 画面の文字は UIText.swift にある。右上の地球のボタンで、画面の言語を変えられる（最初はiPhoneの言語）
 // Languages.swift と一緒に使う（TranslateFlick のターゲットにも入れる）
 
 struct ContentView: View {
     @State private var input = Settings.inputID
     @State private var output = Settings.outputID
-
-    /// 翻訳キーの使い方（記号、動き、説明）
-    private let gestures: [(symbol: String, gesture: String, result: String)] = [
-        ("hand.tap", "Tap", "Translate in a neutral tone"),
-        ("arrow.up", "Flick up", "Polite tone"),
-        ("arrow.down", "Flick down", "Casual tone"),
-        ("speaker.wave.2", "Flick right", "Listen before you send"),
-        ("arrow.turn.up.right", "Up or down, then right", "Listen to that tone"),
-        ("arrow.uturn.left", "Flick left", "Back to what you typed"),
-    ]
+    @AppStorage("screenLanguage", store: Settings.store) private var ui = UIText.automatic   // 画面の言語（キーボードと共有）
+    @State private var showUpgrade = false   // キーボードの「回数を増やす」から開いた時
 
     var body: some View {
+        let t = UIText.texts(ui)
+        // 翻訳キーの使い方（記号、動き、説明）
+        let gestures: [(symbol: String, gesture: String, result: String)] = [
+            ("hand.tap", t.tap, t.tapResult),
+            ("arrow.up", t.up, t.upResult),
+            ("arrow.down", t.down, t.downResult),
+            ("speaker.wave.2", t.right, t.rightResult),
+            ("arrow.turn.up.right", t.upRight, t.upRightResult),
+            ("arrow.uturn.left", t.left, t.leftResult),
+        ]
         NavigationStack {
             Form {
                 Section {
-                    Picker("I type in", selection: $input) {
-                        ForEach(Languages.inputs) { Text($0.name).tag($0.id) }
+                    Picker(t.typeIn, selection: $input) {
+                        ForEach(Languages.inputs) { Text(UIText.languageName($0, in: ui)).tag($0.id) }
                     }
                     HStack {
                         Spacer()
@@ -31,20 +34,20 @@ struct ContentView: View {
                             .accessibilityHidden(true)
                         Spacer()
                     }
-                    Picker("Translate into", selection: $output) {
-                        ForEach(Languages.outputs) { Text($0.name).tag($0.id) }
+                    Picker(t.translateInto, selection: $output) {
+                        ForEach(Languages.outputs) { Text(UIText.languageName($0, in: ui)).tag($0.id) }
                     }
                 } header: {
-                    Text("Languages")
+                    Text(t.languages)
                 } footer: {
-                    Text("Close and reopen the keyboard to apply. Pick the same language twice to change only the tone.")
+                    Text(t.apply)
                 }
 
                 Section {
-                    TranslateKeyPicture()
+                    TranslateKeyPicture(texts: t)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                    ForEach(gestures, id: \.gesture) { item in
+                    ForEach(gestures, id: \.symbol) { item in
                         HStack(spacing: 12) {
                             Image(systemName: item.symbol)
                                 .frame(width: 24)
@@ -58,50 +61,103 @@ struct ContentView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } header: {
-                    Text("The translate key")
+                    Text(t.key)
                 } footer: {
-                    Text("While you type, the translation appears in the line above the keys. Touch and hold a word in that line to see its meaning and hear it.")
+                    Text(t.keyFooter)
                 }
 
-                Section("Set up the keyboard") {
-                    Text("Settings → General → Keyboard → Keyboards → Add New Keyboard → TranslateFlick. Then tap TranslateFlick and turn on Allow Full Access.")
+                Section(t.setup) {
+                    Text(t.setupSteps)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("TranslateFlick")
+            .toolbar {
+                // 右上：画面の言語を選ぶ
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker(t.screenLanguage, selection: $ui) {
+                            ForEach(UIText.codes, id: \.self) { Text(UIText.ownName($0)).tag($0) }
+                        }
+                    } label: {
+                        Label(t.screenLanguage, systemImage: "globe")
+                    }
+                }
+            }
+            // キーボードの「回数を増やす」は translateflick://upgrade でアプリを開く
+            .onOpenURL { url in if url.host == "upgrade" { showUpgrade = true } }
+            .sheet(isPresented: $showUpgrade) { UpgradeView(texts: t) }
             .onChange(of: input) { _, id in Settings.inputID = id }
             .onChange(of: output) { _, id in Settings.outputID = id }
         }
+        // 画面全体の向き（layoutDirection）は変えない。変えると、アラビア語の後に字が左右反転したまま残るため。
+        // アラビア語の文は、文字そのものが右から左に並ぶ
+    }
+}
+
+/// 回数を増やす画面（購入）。支払い（Appleのアプリ内課金）は、サーバーを作る時に足す
+struct UpgradeView: View {
+    let texts: UIText.Texts
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image(systemName: "sparkles")
+                .font(.system(size: 48))
+                .foregroundStyle(.blue)
+                .accessibilityHidden(true)
+            Text(texts.upgradeTitle)
+                .font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+            Text(texts.upgradeBody)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Spacer()
+            // あとで：ここで StoreKit の購入を始める
+            Button {} label: {
+                Text(texts.upgradeSoon).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(true)
+            Button(texts.close) { dismiss() }
+        }
+        .padding(24)
+        .presentationDetents([.medium, .large])
     }
 }
 
 /// 翻訳キーの絵：真ん中に青いキー、上下左右に弾いた時の動き
 struct TranslateKeyPicture: View {
+    let texts: UIText.Texts
+
     var body: some View {
         Grid(horizontalSpacing: 10, verticalSpacing: 8) {
             GridRow {
                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                hint("arrow.up", "Polite")
+                hint("arrow.up", texts.polite)
                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
             }
             GridRow {
-                hint("arrow.uturn.left", "Undo")
+                hint("arrow.uturn.left", texts.undo)
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color(red: 0.12, green: 0.31, blue: 0.85))
                     .frame(width: 72, height: 56)
                     .overlay(Image(systemName: "translate").font(.title2.weight(.semibold)).foregroundStyle(.white))
                     .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
-                hint("speaker.wave.2.fill", "Listen")
+                hint("speaker.wave.2.fill", texts.listen)
             }
             GridRow {
                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                hint("arrow.down", "Casual")
+                hint("arrow.down", texts.casual)
                 Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("The translate key: flick up for polite, down for casual, right to listen, left to undo")
+        .accessibilityLabel(texts.pictureLabel)
     }
 
     private func hint(_ symbol: String, _ text: String) -> some View {

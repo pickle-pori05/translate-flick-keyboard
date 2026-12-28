@@ -42,7 +42,7 @@ enum Languages {
         typedAs: "It is often typed in hiragana only without kanji, so work out the words from context.",
         keyboard: .flick, voice: "ja-JP", spaced: false,
         normal: "neutral polite Japanese with です and ます",
-        polite: "very polite business Japanese with proper 尊敬語 and 謙譲語, as to a boss or a client",
+        polite: "everyday business Japanese, as in an email or chat to a colleague in another team or to a client you work with often: です and ます with a few common keigo such as いただけますか, いたします and ございます, not stiff or overly formal (avoid 恐悦至極, 賜りますよう, 何卒 and long chains of keigo)",
         casual: "casual Japanese without です and ます, as to a close friend",
         politeLabel: "敬語", casualLabel: "タメ口")
 
@@ -127,7 +127,10 @@ enum Languages {
 /// アプリとキーボードで共有する設定（App Groups の共有の物置に保存する）
 enum Settings {
     static let group = "group.com.picklepori.translateflick"
-    private static var store: UserDefaults { UserDefaults(suiteName: group) ?? .standard }
+    static var store: UserDefaults { UserDefaults(suiteName: group) ?? .standard }
+
+    /// 設定画面で選んだ、画面の言語（キーボードのお知らせも同じ言語にする）。空なら、iPhoneの言語
+    static var screenLanguage: String { store.string(forKey: "screenLanguage") ?? "" }
 
     static var inputID: String {
         get { store.string(forKey: "input") ?? Languages.japanese.id }
@@ -137,6 +140,12 @@ enum Settings {
     static var outputID: String {
         get { store.string(forKey: "output") ?? Languages.english.id }
         set { store.set(newValue, forKey: "output") }
+    }
+
+    /// 翻訳モードのオン・オフ（キーボードの右上のボタン）。オフの時は、ふつうのキーボードとして使い、Geminiに送らない
+    static var translateOn: Bool {
+        get { store.object(forKey: "translateOn") as? Bool ?? true }
+        set { store.set(newValue, forKey: "translateOn") }
     }
 
     static var input: Language { Languages.find(inputID, default: Languages.japanese) }
