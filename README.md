@@ -1,150 +1,126 @@
-# 翻訳フリックキーボード
-## Key concept「読む・考えるのは自分の言語、相手に届くのは相手に合わせた言葉」
+# TranslateFlick
 
-日本語で打つと、その場で自然な英語に変わる iPhone のキーボードです。
-「翻訳」キーを弾く向きで、標準・敬語・カジュアルの言い方を選べます。
+An iPhone keyboard that translates while you type. You write in your own language, see the translation live in a line above the keys, and flick one key to send it in the tone you want.
 
-勉強のためのアプリではなく、**普段のやりとりで使ううちに、自然に英語を覚える**ことを目指しています。
-最初は、海外に住む日本人（留学生や働く人）が対象です。
+The goal is to **learn a language naturally by using it**, not through lessons.
 
-> **このリポジトリは非公開（Private）のままにしてください。** 理由は「公開・配布の前に」にあります。
+> **Keep this repository private.** Never commit `Secrets.swift` (it holds the Gemini API key). See [API key](#api-key).
 
-## いまの状態
+## Features
 
-- **対応する言語：** 日本語 → 英語だけ
-- **iPhone アプリ：** 自分の iPhone で動いています（Xcode から入れる開発版）
-- **まだ人には配れません。** API キーがアプリの中にあるためです。下の「まだのこと」を見てください。
+### The translate key
 
-## できること
-
-### 翻訳キー
-
-フリックの「空白」の場所にある、青いキーです。
-
-| 指の動き | 結果 |
+| Gesture | Result |
 |---|---|
-| 押す | 標準の英語にして、入力欄に入れる |
-| 上に弾く | 敬語（先生やお客さん向け） |
-| 下に弾く | カジュアル（親しい友達向け） |
-| 右に弾く | 標準の英語を聞く（入力欄には入れない） |
-| 上 → そのまま右 | 敬語の英語を聞く |
-| 下 → そのまま右 | カジュアルの英語を聞く |
-| 左に弾く | 日本語に戻す。もう一度左で英語に戻る |
+| Tap | Translate in a neutral tone |
+| Flick up | Polite tone |
+| Flick down | Casual tone |
+| Flick right | Listen before you send |
+| Up or down, then right | Listen to that tone |
+| Flick left | Back to what you typed (flick again to redo) |
 
-### 打ちながら英語が見える
+### While typing
 
-- キーの上の 1 行に、**いま打っている文の英語**が出ます。
-- 英語にした文はそのまま残り、**続きだけ**を訳します。
-- 読み上げるのは、**入力欄に入れる前の英語だけ**です。入れる前に聞いて確かめる使い方です。
-- 読み上げ中は、1 行の左に青い縦線が動き、読んでいる英文が出たままになります。
+- **Live translation:** after you stop typing for 0.8 s, the translation appears in the line above the keys.
+- **Word meaning:** touch and hold a word in that line to see its meaning (in your own language) and hear it. Idioms are shown as one blue phrase.
+- **One sentence at a time:** translated sentences stay in the text field, and only the next part is translated.
+- **Mixed input:** for example, "I want to よやく a table" turns the Japanese part into English.
+- **Translation on/off:** the small button at the top right of the keyboard turns translation off. When it is off, the keyboard works as a normal keyboard and sends nothing to Gemini.
 
-### 単語の意味
+### Languages
 
-- 英語の 1 行の単語を **0.25 秒長押し**すると、その下に意味の吹き出しが出て、言葉を読み上げます。
-- イディオムの一部なら、まとまりごとに出します（例：**under the weather** → 体調が悪い）。
+Any input language can be translated into any output language. If you pick the same language twice, only the tone changes (for example, casual Japanese → business Japanese).
 
-### 入力
+| Language | Keyboard | Suggestions |
+|---|---|---|
+| Japanese | Flick, or QWERTY with romaji (A/あ) | Kana–kanji conversion (on the device) |
+| English, French, Italian, Spanish, Portuguese (Brazil) | QWERTY, long-press for accents (é, ě…) | 3 word suggestions + next-word prediction (not yet for Portuguese) |
+| Chinese (Simplified) | QWERTY with pinyin (A/中) | Pinyin → Chinese characters, like the iPhone pinyin keyboard |
+| Korean | Dubeolsik hangul (A/한) | — |
+| Hindi | QWERTY (Hinglish) | — |
+| Arabic (Lebanon, Egypt, Morocco) | QWERTY (Arabizi) | — |
+| Vietnamese | QWERTY | — |
 
-- **フリックキーボード：** iPhone の標準と同じ並び。空白と改行のキーもあります。
-- **漢字変換：** キーの上の 2 段目に候補が出ます。端末の中だけで変換するので、打った文は外に出ません。
-- **英語キーボード：** iPhone の英語キーボードと同じ並び。「A/あ」でローマ字のかな入力に切り替わります。
-- **英語と日本語を混ぜて打てる：** わからない言葉だけ日本語で打ち、翻訳キーを押すと、その部分だけが英語になります。
+The space and return keys use each language's usual labels.
 
-  ```
-  I want to よやく a table  →  I want to book a table
-  ```
+### The settings app
 
-- **絵文字：** 一覧、最近使ったもの、読みからの候補（わらう → 😀）
-- **キーの音と振動**
+- Choose **"I type in"** and **"Translate into"**.
+- A picture and a list explain the translate key.
+- 🌐 at the top right changes the screen language (11 languages). Keyboard messages use the same language.
+- When the free daily limit is reached, the keyboard shows a popup. "Get more" opens the app's upgrade screen. Payment is not built yet.
 
-## ファイル
+## Folder structure
 
-### iPhone アプリ（`ios/`）
+```
+ios/TranslateFlick/
+├── TranslateFlick.xcodeproj
+├── TranslateFlick/            # the app (settings screen)
+│   ├── TranslateFlickApp.swift
+│   ├── ContentView.swift      # settings, translate-key help, upgrade screen
+│   └── UIText.swift           # all screen and keyboard text (11 languages) — also in FlickKeyboard
+└── FlickKeyboard/             # the keyboard extension
+    ├── KeyboardViewController.swift   # keys, gestures, translation, speech, popups
+    ├── Languages.swift        # languages and shared settings — also in TranslateFlick
+    ├── Converter.swift        # Japanese kana–kanji conversion
+    ├── Hangul.swift           # Korean hangul composition
+    ├── Pinyin.swift           # Chinese pinyin → characters
+    ├── Predict.swift          # next-word prediction
+    ├── Secrets.swift.example  # copy to Secrets.swift and add your key
+    ├── dict.txt, conn.txt     # Japanese dictionary (13 MB)
+    ├── pinyin.txt             # Chinese dictionary (1 MB)
+    ├── next_en/fr/it/es.txt   # next-word lists
+    └── emoji.json
+web/                           # the first web prototype (Japanese → English only)
+```
 
-Xcode の **FlickKeyboard**（キーボード拡張）に入れるファイルです。
+Files used by **both targets**: `Languages.swift` and `UIText.swift`. In Xcode, select the file and check **Target Membership** on the right.
 
-| ファイル | 内容 |
-|---|---|
-| `KeyboardViewController.swift` | キーボードの本体。画面、指の動き、翻訳、読み上げ |
-| `Converter.swift` | かな漢字変換 |
-| `dict.txt`、`conn.txt` | 漢字変換の辞書と、言葉のつながりやすさ |
-| `emoji.json` | 絵文字の一覧と読み |
-| `Secrets.swift` | **API キー。GitHub には上げない**（`.gitignore` に入っています） |
+## Setup
 
-### Web の試作（`web/`）
+You need a Mac with Xcode and an iPhone. A free Apple ID works, but the app must be reinstalled every 7 days.
 
-使い心地を確かめるために最初に作った、ブラウザで動く版です。仕組みの説明は `docs/design.md` にあります。
-
-## iPhone で動かす
-
-### 必要なもの
-
-- Mac と Xcode
-- Apple ID（無料でも可。ただし **7 日ごとに入れ直し**が必要）
-- Gemini の API キー（[Google AI Studio](https://aistudio.google.com) で作る）
-- iPhone とケーブル
-
-### 手順
-
-1. Xcode で新しい **iOS App** を作る（名前：TranslateFlick、Interface：SwiftUI、Language：Swift）。
-2. **File → New → Target → Custom Keyboard Extension** を足す（名前：FlickKeyboard）。
-3. `ios/` の Swift ファイルと、`dict.txt`・`conn.txt`・`emoji.json` を **FlickKeyboard** に入れる。
-   ドラッグする時は **Copy items if needed** と **FlickKeyboard** にチェックを入れる。
-4. FlickKeyboard に `Secrets.swift` を作り、API キーを書く。
-
-   ```swift
-   let geminiKey = "ここにAPIキー"
+1. **Clone** the repository and open `ios/TranslateFlick/TranslateFlick.xcodeproj`.
+2. **Add your API key:**
    ```
+   cd ios/TranslateFlick/FlickKeyboard
+   cp Secrets.swift.example Secrets.swift
+   ```
+   Then paste your key into `Secrets.swift`. In Xcode, `Secrets.swift` must belong to **FlickKeyboard** only.
+3. **Signing:** for both targets (TranslateFlick and FlickKeyboard), go to *Signing & Capabilities* and choose your own Team. If the bundle ID is taken, change `com.picklepori` to your own name in both targets.
+4. **App Group:** in both targets, add *App Groups* with the same ID. If you change it, also change `Settings.group` in `Languages.swift`.
+5. **URL type:** in the TranslateFlick target → *Info* → *URL Types*, add the URL scheme `translateflick`. The keyboard uses it to open the upgrade screen.
+6. Connect the iPhone and press ▶. On the iPhone, trust the developer in *Settings → General → VPN & Device Management*.
+7. On the iPhone: *Settings → General → Keyboard → Keyboards → Add New Keyboard → TranslateFlick*. Then tap TranslateFlick and turn on **Allow Full Access** (needed to reach Gemini).
 
-5. FlickKeyboard の **Info** で、`NSExtension → NSExtensionAttributes → RequestsOpenAccess` を **YES** にする。
-6. 2 つのターゲットの **Signing & Capabilities** で、Team に自分の Apple ID を選ぶ。
-7. 2 つのターゲットの **General → Minimum Deployments** を、iPhone の iOS と同じかそれより古くする。
-8. iPhone をつなぎ、上で自分の iPhone を選んで **▶** を押す。
-9. iPhone の **設定 → 一般 → VPN とデバイス管理** で、自分の Apple ID を信頼する。
-10. **設定 → 一般 → キーボード → キーボード → 新しいキーボードを追加** で TranslateFlick を選び、**フルアクセスを許可**をオンにする。
+## API key
 
-## 知っておくこと
+- The keyboard calls the **Gemini API** (`gemini-3.5-flash-lite`) directly from the phone, using the key in `Secrets.swift`.
+- `Secrets.swift` is in `.gitignore`. Before every push, check:
+  ```
+  git ls-files | grep -i secret
+  ```
+  This must print nothing.
+- If a key is ever pushed, **delete it in Google AI Studio right away** and make a new one. Removing the file from git is not enough.
+- **Each team member should use their own key.** The free tier allows about **550 requests a day per project**. Live translation uses one request for each pause in typing.
+- Before sharing the app outside the team, the key must move to a server.
 
-- **キーボードは、自分の枠より上に絵を出せません**（iPhone の決まり）。そのため、吹き出しは単語の下に出ます。
-- **アプリによっては、キーボードに「。」より前の文を見せません。** 見えている部分で確かめる作りにしています。
-- 翻訳には、打っている途中の文も Gemini に送ります。**漢字変換は端末の中だけ**で行います。
-- 漢字変換は、iPhone の標準より弱いです。
-- 試したアプリはまだ少ないです。LINE、メッセージ、メールなどで動きが違うことがあります。
+## Privacy
 
-## まだのこと
+- When translation is on, the text you type is sent to Google Gemini. Nothing is saved by the app.
+- iPhone never uses a custom keyboard in password fields.
+- Japanese and Chinese conversion and word suggestions run on the device.
 
-### 友達に使ってもらう前に
+## Known limits
 
-- [ ] **API キーをサーバーに移す。** アプリの中のキーは取り出せるので、配る前に必ず必要です。
-- [ ] いろいろなアプリで試す（LINE、メッセージ、メール、Instagram）
-- [ ] アプリの設定画面（長押しの音のオン・オフなど）
-- [ ] メモリ、CPU、電池の使い方を測って、重い所を直す
-- [ ] TestFlight で配る（Apple Developer Program、年 99 ドル）
+- Next-word prediction uses small lists (about 1,000 words per language). There is none for Portuguese yet.
+- No suggestions yet for Korean, Hindi, Arabic and Vietnamese.
+- Payment is not built yet. The upgrade screen says "Coming soon".
+- Opening the app from the keyboard uses a workaround. It may not work on every iOS version.
+- Translations into each language were checked by AI only. They should be checked by native speakers.
 
-### 売る前に
+## Licenses of the data
 
-- [ ] フリック入力の特許の確認
-- [ ] プライバシーポリシー
-- [ ] アプリの名前と App Store のページ
-- [ ] 無料の回数と月額の料金
-
-### その後（言語を増やす）
-
-- [ ] **訳す先を増やす：** 日本語 → フランス語、韓国語、中国語、スペイン語。設定で選べるようにする。
-      どの言語にも丁寧・くだけた言い方があるので、上下の弾き方はそのまま使えます。
-- [ ] 打つ言語を増やす（韓国語 → 英語など）は、使う人が増えてから考える
-
-## 公開・配布の前に
-
-1. **フリック入力の特許：** 日本ではまだ有効な可能性があります（2028 年 1 月ごろまでと見られますが、特許庁の記録では未確認）。日本で出す前に、弁理士か無料の「知財総合支援窓口」に相談してください。
-2. **自分の特許：** 「弾いて言い方を選ぶ」操作で特許を取りたい場合、先に公開すると取れなくなることがあります。リポジトリを公開することも「公開」に当たる可能性があります。
-3. **API キー：** コードに書いたままコミットしないでください。間違えて上げた時は、すぐにキーを無効にして作り直してください。ファイルを消すだけでは履歴に残ります。
-
-## ライセンス
-
-このリポジトリのコードには、まだライセンスを付けていません。
-
-- 漢字変換の辞書は [Mozc](https://github.com/google/mozc) の `dictionary_oss` を小さくしたものです。
-- 絵文字の並びは [emojibase](https://emojibase.dev)（MIT）、読みは Mozc によります。
-
-配る時は、`THIRD_PARTY_LICENSES.txt` を必ず一緒に入れてください。
+- **Japanese dictionary and emoji readings:** made from [Mozc](https://github.com/google/mozc) (BSD 3-Clause). Emoji order from [emojibase](https://emojibase.dev) (MIT). See `THIRD_PARTY_LICENSES.txt`.
+- **Chinese dictionary (`pinyin.txt`):** made from [rime-pinyin-simp](https://github.com/rime/rime-pinyin-simp) (Apache License 2.0). See `pinyin-LICENSE.txt`.
+- **Next-word lists (`next_*.txt`):** made from [google-books-ngram-frequency](https://github.com/orgtre/google-books-ngram-frequency) (CC BY 3.0), based on the Google Books Ngram data. See `next-LICENSE.txt`.
