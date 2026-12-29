@@ -1,3 +1,4 @@
+
 # TranslateFlick
 
 An iPhone keyboard that translates while you type. You write in your own language, see the translation live in a line above the keys, and flick one key to send it in the tone you want.
@@ -6,7 +7,7 @@ The goal is to **learn a language naturally by using it**, not through lessons.
 
 > **Keep this repository private.** Never commit `Secrets.swift` (it holds the Gemini API key). See [API key](#api-key).
 
-<video src="https://github.com/user-attachments/assets/今のURLの続き" width="300" controls></video>
+<video src="https://github.com/user-attachments/assets/b0180918-4e20-4e69-9322-f33085a3db7a" width="300" controls></video>
 
 ## Features
 
