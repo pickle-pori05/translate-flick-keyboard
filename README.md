@@ -8,7 +8,7 @@ The goal is to **learn a language naturally by using it**, not through lessons.
 
 ## Class project: CSC 7020 (LLMs)
 
-TranslateFlick is our team project for CSC 7020, **Track 2: AI Engineering**. The goal is to turn the keyboard into an **AI agent** that uses context (who writes, who reads, formal or casual) to fix translation errors. The first focus is **Japanese → Portuguese**, where gender and missing subjects often cause mistakes.
+TranslateFlick is our team project for CSC 7020, **Track 2: AI Engineering**. The goal is to turn the keyboard into an **AI agent** that uses context (who writes, who reads, formal or casual) to fix translation errors. 
 
 **Team:** Misato, Yasmin, Gonzalo
 
