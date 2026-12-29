@@ -5,8 +5,9 @@ An iPhone keyboard that translates while you type. You write in your own languag
 
 The goal is to **learn a language naturally by using it**, not through lessons.
 
-> **Keep this repository private.** Never commit `Secrets.swift` (it holds the Gemini API key). See [API key](#api-key).
+> **Use your own Gemini API key.** Put it in `Secrets.swift`. This file is not uploaded to GitHub. See [API key](#api-key).
 
+## Demo
 https://github.com/user-attachments/assets/ad32a5bd-bfe1-4c2e-9078-479ee1a67720
 
 ## Features
