@@ -7,7 +7,7 @@ The goal is to **learn a language naturally by using it**, not through lessons.
 
 > **Keep this repository private.** Never commit `Secrets.swift` (it holds the Gemini API key). See [API key](#api-key).
 
-<video src="https://github.com/user-attachments/assets/b0180918-4e20-4e69-9322-f33085a3db7a" width="300" controls></video>
+https://github.com/user-attachments/assets/ad32a5bd-bfe1-4c2e-9078-479ee1a67720
 
 ## Features
 
