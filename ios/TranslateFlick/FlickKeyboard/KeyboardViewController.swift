@@ -425,7 +425,9 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
     private var keys: [Key] = []
     private let preview = UILabel()           // お知らせや、単語の意味を出す
     private let words = UIScrollView()       // 英語を単語ごとに並べる（長押しで意味）
-    private let modeButton = UIButton(type: .system)   // 右上：翻訳モードのオン・オフ
+    private let modeSwitch = UISwitch()   // 右上：翻訳モードのオン・オフ（スライドのスイッチ）
+    private static let switchScale: CGFloat = 0.7   // スイッチの大きさ（iPhoneの標準の7割。行の高さに収めるため）
+    private static let switchRight: CGFloat = 18    // 右の端からの間（大きくすると、左に動く）
     private var translateOn = Settings.translateOn
     private var lineText = ""
     private let bubble = UIView()            // 単語の意味の吹き出し
@@ -513,8 +515,10 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         preview.isUserInteractionEnabled = true
         preview.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(previewTapped)))
         board.addSubview(preview)
-        modeButton.addAction(UIAction { [weak self] _ in self?.toggleMode() }, for: .touchUpInside)
-        board.addSubview(modeButton)
+        modeSwitch.onTintColor = blue
+        modeSwitch.transform = CGAffineTransform(scaleX: Self.switchScale, y: Self.switchScale)
+        modeSwitch.addAction(UIAction { [weak self] _ in self?.toggleMode() }, for: .valueChanged)
+        board.addSubview(modeSwitch)
         updateModeButton()
         words.showsHorizontalScrollIndicator = false
         let tap = UITapGestureRecognizer(target: self, action: #selector(previewTapped))
@@ -790,8 +794,10 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         emojiPanel?.frame = CGRect(x: 0, y: top, width: width, height: rowHeight * 4 + vgap * 3)
         bars.frame = CGRect(x: 14, y: 12, width: 21, height: 16)
         let left: CGFloat = bars.isHidden ? 12 : 44
-        modeButton.frame = CGRect(x: width - 40, y: 1, width: 36, height: 38)
-        preview.frame = CGRect(x: left, y: 1, width: width - left - 44, height: 38)
+        // スイッチは、行の縦の真ん中。小さくしているので、frame ではなく center で置く
+        let switchWidth = modeSwitch.intrinsicContentSize.width * Self.switchScale
+        modeSwitch.center = CGPoint(x: width - Self.switchRight - switchWidth / 2, y: 20)
+        preview.frame = CGRect(x: left, y: 1, width: width - left - Self.switchRight - switchWidth - 8, height: 38)
         if words.frame != preview.frame {
             words.frame = preview.frame
             showWords(lineText, color: wordColor, force: true)
@@ -1058,7 +1064,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         guard hasFullAccess, text.count > 1, !Translator.limited else { return }
         let language = output
         liveTask = Task {
-            try? await Task.sleep(nanoseconds: 800_000_000)   // 打つのを0.8秒止めたら訳す（短いと、回数がすぐ増える）
+            try? await Task.sleep(nanoseconds: 500_000_000)   // 打つのを0.8秒止めたら訳す（短いと、回数がすぐ増える）
             guard !Task.isCancelled else { return }
             guard let tones = try? await translator.translate(text, from: inputLanguage, to: language) else { return }
             caches[language.id, default: [:]][text] = tones
@@ -1072,7 +1078,7 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
     // MARK: 翻訳モードのオン・オフ
 
     private func toggleMode() {
-        translateOn.toggle()
+        translateOn = modeSwitch.isOn
         Settings.translateOn = translateOn
         AudioServicesPlaySystemSound(1104)
         haptic.impactOccurred()
@@ -1081,12 +1087,10 @@ final class KeyboardViewController: UIInputViewController, UICollectionViewDataS
         note(UIText.key(translateOn ? .translateOn : .translateOff))
     }
 
-    /// オンは青い翻訳の印、オフは薄い灰色に斜めの線
+    /// スイッチの向きと、翻訳キーの濃さを、今のオン・オフに合わせる
     private func updateModeButton() {
-        let config = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
-        modeButton.setImage(UIImage(systemName: translateOn ? "translate" : "character.bubble", withConfiguration: config), for: .normal)
-        modeButton.tintColor = translateOn ? blue : .tertiaryLabel
-        modeButton.accessibilityLabel = UIText.key(translateOn ? .translateOn : .translateOff)
+        if modeSwitch.isOn != translateOn { modeSwitch.setOn(translateOn, animated: false) }
+        modeSwitch.accessibilityLabel = UIText.key(translateOn ? .translateOn : .translateOff)
         keys.first { if case .translate = $0.kind { return true }; return false }?.alpha = translateOn ? 1 : 0.45
     }
 

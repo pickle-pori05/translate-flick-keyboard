@@ -1,14 +1,38 @@
-
 # TranslateFlick
 
 An iPhone keyboard that translates while you type. You write in your own language, see the translation live in a line above the keys, and flick one key to send it in the tone you want.
 
 The goal is to **learn a language naturally by using it**, not through lessons.
 
-> **Use your own Gemini API key.** Put it in `Secrets.swift`. This file is not uploaded to GitHub. See [API key](#api-key).
+> **Keep this repository private.** Never commit `Secrets.swift` (it holds the Gemini API key). See [API key](#api-key).
 
-## Demo
-https://github.com/user-attachments/assets/ad32a5bd-bfe1-4c2e-9078-479ee1a67720
+## Class project: CSC 7020 (LLMs)
+
+TranslateFlick is our team project for CSC 7020, **Track 2: AI Engineering**. The goal is to turn the keyboard into an **AI agent** that uses context (who writes, who reads, formal or casual) to fix translation errors. The first focus is **Japanese → Portuguese**, where gender and missing subjects often cause mistakes.
+
+**Team:** Misato, Yasmin, Gonzalo
+
+**Planning sheet:** [TranslateFlick – CSC 7020 Planning (Google Sheet)](https://docs.google.com/spreadsheets/d/1-XsdsX8iMtKoTpUXaHDwKOh9OFQ6a6GqzRqQad3eqrQ/edit?gid=1598107243#gid=1598107243)
+- **Issues & ideas** tab: add agent issues, bugs and ideas, one per row. Choose the type (Agent issue, Bug or Idea) and write a real example when you can, e.g. "ありがとう" → "Obrigado" → should be "Obrigada".
+- **Tasks** tab: tasks, owners, due dates and status. We fill it in after we choose the agent features.
+
+**Deadline:** to confirm
+
+### Plan
+
+1. Read this repo and try the app
+2. Choose the AI agent features (short call)
+3. Split the tasks
+4. Build → test → evaluate
+5. Report, slides and live demo
+
+### What we must hand in (from the project description)
+
+- **Code repository:** the app, prompts and agent workflow, testing and evaluation scripts, evaluation results, `requirements.txt`, example inputs and outputs, and this README.
+- **Report (5–10 pages):** problem and users, requirements, architecture, models and technologies, testing and evaluation, comparison with simpler baselines, limitations, conclusion.
+- **15-minute presentation with a live demo.**
+
+The description also says that only connecting an interface to an LLM API is not enough. We need real agent features (for example memory, reasoning and checking) and a comparison against simpler baselines.
 
 ## Features
 
@@ -25,7 +49,7 @@ https://github.com/user-attachments/assets/ad32a5bd-bfe1-4c2e-9078-479ee1a67720
 
 ### While typing
 
-- **Live translation:** after you stop typing for 0.8 s, the translation appears in the line above the keys.
+- **Live translation:** after you stop typing for about 0.6 s, the translation appears in the line above the keys.
 - **Word meaning:** touch and hold a word in that line to see its meaning (in your own language) and hear it. Idioms are shown as one blue phrase.
 - **One sentence at a time:** translated sentences stay in the text field, and only the next part is translated.
 - **Mixed input:** for example, "I want to よやく a table" turns the Japanese part into English.
