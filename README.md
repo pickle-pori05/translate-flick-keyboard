@@ -4,9 +4,10 @@ An iPhone keyboard that translates while you type. You write in your own languag
 
 The goal is to **learn a language naturally by using it**, not through lessons.
 
-> **Keep this repository private.** Never commit `Secrets.swift` (it holds the Gemini API key). See [API key](#api-key).
+## Demo
+https://github.com/user-attachments/assets/ae2e3d07-e2cf-43ba-880e-b45703d6410c
 
-## Class project: CSC 7020 (LLMs)
+> **Keep this repository private.** Never commit `Secrets.swift` (it holds the Gemini API key). See [API key](#api-key).
 
 TranslateFlick is our team project for CSC 7020, **Track 2: AI Engineering**. The goal is to turn the keyboard into an **AI agent** that uses context (who writes, who reads, formal or casual) to fix translation errors. 
 
